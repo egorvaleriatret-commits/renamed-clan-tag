@@ -1,0 +1,546 @@
+local m_floor,m_abs,m_min,m_max=math.floor,math.abs,math.min,math.max
+local m_random,m_sin=math.random,math.sin
+local DEG="°"
+local now_fn=globals.realtime or os.clock
+
+local tab=menu.new_tab("gpt.win","rbxassetid://10734975692")
+local sec_aa=tab:new_section("Anti-Aim","Left")
+local sec_jit=tab:new_section("Jitter","Left")
+local sec_ds=tab:new_section("Desync","Left")
+local sec_lag=tab:new_section("Fake Lag","Left")
+local sec_def=tab:new_section("Defensive AA","Left")
+local sec_rs=tab:new_section("Resolver","Left")
+local sec_scn=tab:new_section("Scenarios","Left")
+local sec_disp=tab:new_section("Display","Right")
+local sec_x=tab:new_section("Exploits","Right")
+local sec_chat=tab:new_section("Trash Talk","Right")
+local sec_cfg=tab:new_section("Configs","Right")
+local sec_pre=tab:new_section("Presets","Right")
+
+local C,binds={},{}
+local function reg(k,h)
+if C[k]~=nil then pcall(function() h:set(C[k]) end) else C[k]=h:get() end
+binds[#binds+1]={k,h}
+h:set_callback(function() C[k]=h:get() end)
+return h
+end
+
+reg("aa_on",sec_aa:new_toggle("Enable AA",true))
+reg("unhittable",sec_aa:new_toggle("Unhittable Mode",false))
+reg("spin_exploit",sec_aa:new_toggle("Spin Desync Exploit",false))
+reg("spin_speed",sec_aa:new_slider("Spin Speed",1,45,20,0,"tick"))
+reg("godmode",sec_aa:new_toggle("ANTI-RESOLVER GODMODE",false))
+reg("base_mode",sec_aa:new_combobox("Base yaw",{"At target","Backwards","Freestand"},"At target"))
+reg("pitch_sel",sec_aa:new_combobox("Pitch",{"Down","Up","Zero","Alternate","Random"},"Down"))
+reg("manual_inv",sec_aa:new_keybind("Invert desync","Toggle","F"))
+
+reg("jit_mode",sec_jit:new_combobox("Mode",{"Off","Breaker","Skitter","Sway","Random","3-Way"},"Breaker"))
+reg("jit_range",sec_jit:new_slider("Range",5,90,45,0,DEG))
+reg("fp_on",sec_jit:new_toggle("Fake pitch",true))
+reg("fp_range",sec_jit:new_slider("Fake pitch range",5,20,20,0,DEG))
+
+reg("ds_on",sec_ds:new_toggle("Enable desync",true))
+reg("ds_amount",sec_ds:new_slider("Amount",0,86,86,0,DEG))
+reg("ds_switch",sec_ds:new_slider("Side switch interval",2,32,8,0,"t"))
+
+reg("lag_on",sec_lag:new_toggle("Enable fake lag",true))
+reg("lag_max",sec_lag:new_slider("Max choke",1,14,12,0,"t"))
+
+reg("air_en",sec_scn:new_toggle("In Air scenario",true))
+reg("air_ds",sec_scn:new_slider("In Air desync",0,86,58,0,DEG))
+reg("cr_en",sec_scn:new_toggle("Crouch scenario",true))
+reg("cr_ds",sec_scn:new_slider("Crouch desync",0,86,86,0,DEG))
+
+reg("def_on",sec_def:new_toggle("Enable Defensive AA",true))
+reg("def_mode",sec_def:new_combobox("Trigger",{"On shot","On threat","Always"},"On threat"))
+reg("def_shift",sec_def:new_toggle("Tickbase shift",true))
+reg("def_tele",sec_def:new_toggle("Teleport dodge",false))
+reg("def_rate",sec_def:new_slider("Dodge rate (ms)",20,250,50,0,"ms"))
+reg("def_max",sec_def:new_slider("Max dodge angle",20,86,86,0,DEG))
+
+reg("rs_on",sec_rs:new_toggle("Enable Lua resolver",true))
+reg("rs_mode",sec_rs:new_combobox("Mode",{"Adaptive","Brute-force","Animation","Jitter"},"Adaptive"))
+reg("rs_baim_at",sec_rs:new_slider("BAim after misses",1,5,2,0,"m"))
+reg("rs_mem",sec_rs:new_toggle("Bayes memory",true))
+
+reg("ns_on",sec_x:new_toggle("True No-Spread",false))
+reg("ns_hc",sec_x:new_slider("NS Hitchance",0,100,1,0,"%"))
+reg("air_accuracy",sec_x:new_toggle("Air Accuracy (Jump)",true))
+reg("auto_fire",sec_x:new_toggle("Auto-Fire (Rage)",false))
+reg("auto_stop",sec_x:new_toggle("Auto-Stop",true))
+reg("wallbang_on",sec_x:new_toggle("Wallbang (MinDmg Bind)",false))
+reg("wallbang_key",sec_x:new_keybind("Wallbang Key","Hold","E"))
+reg("wallbang_dmg",sec_x:new_slider("Wallbang Damage",0,100,25,0," HP"))
+
+reg("chat_on",sec_chat:new_toggle("Enable Trash Talk",false))
+reg("chat_msgs",sec_chat:new_textbox("Messages","ez, sit, 1","gpt win on top, get good, ez, sit down, 1"))
+
+reg("ct_on",sec_disp:new_toggle("Enable Clantag",true))
+reg("ct_text",sec_disp:new_textbox("Clantag text","gpt win user","gpt win user"))
+
+local function apply_preset(tbl)
+for k,v in pairs(tbl) do
+C[k]=v
+for _,b in ipairs(binds) do
+if b[1]==k then pcall(function() b[2]:set(v) end) end
+end
+end
+end
+
+sec_pre:new_button("Tank",function()
+apply_preset({aa_on=true,ds_amount=86,jit_mode="Sway",jit_range=12,lag_max=14,def_on=true,def_mode="On threat"})
+end)
+
+sec_pre:new_button("Skitter",function()
+apply_preset({aa_on=true,ds_amount=74,jit_mode="Skitter",jit_range=65,lag_max=11,def_on=true,def_mode="On shot"})
+end)
+
+sec_pre:new_button("Aggressive",function()
+apply_preset({aa_on=true,ds_amount=86,jit_mode="Breaker",jit_range=90,lag_max=14,def_on=true,def_mode="Always",def_tele=true,auto_fire=true})
+end)
+
+sec_pre:new_button("HvH Universal",function()
+apply_preset({aa_on=true,unhittable=true,ds_amount=86,jit_mode="Random",jit_range=90,lag_max=14,def_on=true,def_mode="Always",def_tele=true,auto_fire=true,ns_on=true,air_accuracy=true})
+end)
+
+sec_pre:new_button("Spin Exploit",function()
+apply_preset({aa_on=true,spin_exploit=true,spin_speed=35,ds_amount=86,lag_max=14,ns_on=true,auto_stop=true})
+end)
+
+sec_pre:new_button("Godmode",function()
+apply_preset({aa_on=true,godmode=true,spin_exploit=false,ds_amount=86,lag_max=14,ns_on=true,auto_stop=true})
+end)
+
+local function sync_all_from_cfg()
+for k,v in pairs(C) do
+for _,b in ipairs(binds) do
+if b[1]==k then pcall(function() b[2]:set(v) end) end
+end
+end
+end
+
+sec_cfg:new_button("Save Config",function()
+local t={}
+for k,v in pairs(C) do t[k]=v end
+if database and database.write then
+database.write("gptwin_v14",t)
+database.flush()
+client.log("[Config] Saved")
+end
+end)
+
+sec_cfg:new_button("Load Config",function()
+if database and database.read then
+local t=database.read("gptwin_v14")
+if type(t)=="table" then
+for k,v in pairs(t) do
+if C[k]~=nil then C[k]=v end
+end
+sync_all_from_cfg()
+client.log("[Config] Loaded")
+end
+end
+end)
+
+local BRUTE={0,58,-58,86,-86}
+local STATES={}
+
+local function get_state(key)
+local st=STATES[key]
+if not st then
+st={misses=0,hits=0,stage=1,jittering=false,last_yaw=0,hw={},scores={}}
+STATES[key]=st
+end
+return st
+end
+
+local function wrap(n)
+return (n+180)%360-180
+end
+
+local function motion(st,yaw,pitch)
+table.insert(st.hw,{yaw=yaw,pitch=pitch})
+if #st.hw>16 then table.remove(st.hw,1) end
+local flips,last_sign=0,0
+for i=2,#st.hw do
+local delta=wrap(st.hw[i].yaw-st.hw[i-1].yaw)
+if m_abs(delta)>=25 then
+local sign=delta>0 and 1 or -1
+if last_sign~=0 and sign~=last_sign then flips=flips+1 end
+last_sign=sign
+end
+end
+st.jittering=(flips>=3)
+end
+
+local function resolver_tick(now)
+if not C.rs_on then return end
+local ok,enemies=pcall(entity.get_enemies)
+if not ok then return end
+for i=1,#enemies do
+local e=enemies[i]
+if pcall(entity.is_alive,e) then
+local st=get_state(tostring(e))
+local ok_y,yaw=pcall(entity.get_player_angles_deg,e)
+local ok_p,pitch=pcall(entity.get_player_angles_deg,e)
+if ok_y and ok_p then
+motion(st,yaw,pitch)
+local offset=0
+if C.rs_mode=="Brute-force" then
+offset=BRUTE[st.stage]
+elseif st.jittering then
+offset=(st.misses%2==0) and 58 or -58
+else
+local best_score=-999
+for _,ang in ipairs(BRUTE) do
+local sc=st.scores[ang] or 0
+if sc>best_score then best_score=sc;offset=ang end
+end
+end
+pcall(plist.set,e,"Force body yaw",true)
+pcall(plist.set,e,"Override yaw offset",offset)
+if st.misses>=C.rs_baim_at then
+pcall(plist.set,e,"Override prefer body aim","Force")
+else
+pcall(plist.set,e,"Override prefer body aim","-")
+end
+end
+end
+end
+end
+
+local function apply_rage_shooting()
+if not (C.ns_on or C.air_accuracy or C.auto_fire) then return end
+local lp=entity.get_local_player()
+if not lp then return end
+local is_grounded=true
+pcall(function() is_grounded=movement.is_grounded(lp) end)
+if C.air_accuracy and not is_grounded then
+pcall(rage.override_hitchance,100)
+pcall(rage.override_hitbox_hitchance,"head",100)
+pcall(rage.override_hitbox_hitchance,"chest",100)
+pcall(rage.override_hitbox_hitchance,"pelvis",100)
+end
+if C.ns_on then
+pcall(rage.override_hitchance,C.ns_hc)
+pcall(rage.override_hitbox_hitchance,"head",C.ns_hc)
+end
+if C.auto_fire then
+local target=rage.get_target()
+if target then
+if client and client.force_shoot then pcall(client.force_shoot) end
+if input and input.click then pcall(input.click,1) end
+end
+end
+if weapon and weapon.get_spread then
+local ok,sp=pcall(weapon.get_spread)
+if ok and type(sp)=="number" and sp>0 then
+pcall(function() weapon.spread=0 end)
+end
+end
+end
+
+local walk_speed_orig=21
+local is_stopping=false
+
+local function apply_auto_stop()
+if not C.auto_stop then
+if is_stopping then
+local lp=entity.get_local_player()
+if lp and lp.Character then
+local hum=lp.Character:FindFirstChildOfClass("Humanoid")
+if hum then hum.WalkSpeed=walk_speed_orig end
+end
+is_stopping=false
+end
+return
+end
+local lp=entity.get_local_player()
+if not lp or not lp.Character then return end
+local hum=lp.Character:FindFirstChildOfClass("Humanoid")
+if not hum or hum.Health<=0 then is_stopping=false;return end
+local target=rage.get_target()
+local should_stop=false
+if target then
+local hc=target.hitchance or 100
+if hc<60 then should_stop=true end
+end
+if should_stop then
+if not is_stopping then walk_speed_orig=hum.WalkSpeed;is_stopping=true end
+hum.WalkSpeed=0
+else
+if is_stopping then hum.WalkSpeed=walk_speed_orig;is_stopping=false end
+end
+end
+
+local function apply_wallbang()
+if C.wallbang_on and input.is_key_down(C.wallbang_key) then
+pcall(rage.override_min_damage,C.wallbang_dmg)
+pcall(rage.override_hitchance,1)
+pcall(rage.override_force_safe_point,false)
+pcall(rage.override_force_baim,false)
+pcall(rage.set_hitbox_config,"head",{min_damage=C.wallbang_dmg,hitchance=1,multipoint=false})
+pcall(rage.set_hitbox_config,"chest",{min_damage=C.wallbang_dmg,hitchance=1,multipoint=false})
+pcall(rage.set_hitbox_config,"pelvis",{min_damage=C.wallbang_dmg,hitchance=1,multipoint=false})
+end
+end
+
+local def_active,def_ticks_left=false,0
+local last_def_trigger=-100
+
+local function apply_def_aa(now)
+if not C.def_on then return end
+if def_active then
+def_ticks_left=def_ticks_left-1
+if def_ticks_left<=0 then
+def_active=false
+pcall(aa.override_fake_lag,C.lag_on)
+else
+pcall(aa.override_fake_lag,true)
+pcall(aa.override_fake_lag_limit,14)
+if C.def_shift then pcall(aa.unchoke) end
+if C.def_tele then pcall(aa.force_teleport) end
+pcall(aa.override_body_yaw,true)
+pcall(aa.override_desync_limits,C.def_max,C.def_max)
+pcall(aa.override_inverter,m_random(1,2)==1)
+end
+return
+end
+if now-last_def_trigger<C.def_rate/1000 then return end
+local should_trigger=false
+if C.def_mode=="Always" then should_trigger=true
+elseif C.def_mode=="On threat" then
+local lp=entity.get_local_player()
+if lp then
+local enemies=entity.get_enemies()
+for _,e in ipairs(enemies) do
+if entity.is_alive(e) then
+local ok,is_aiming=pcall(function()
+return entity.get_player_twist_deg(e)<10
+end)
+if ok and is_aiming then should_trigger=true;break end
+end
+end
+end
+end
+if should_trigger then
+last_def_trigger=now
+def_active=true
+def_ticks_left=6
+end
+end
+
+local spin_angle=0
+local last_spin_tick=0
+
+local function apply_spin_exploit(now,tick)
+if not C.spin_exploit then return false end
+local speed=C.spin_speed
+if tick-last_spin_tick>0 then
+spin_angle=spin_angle+speed
+if spin_angle>=360 then spin_angle=spin_angle-360 end
+last_spin_tick=tick
+end
+local ds=86
+local real=(spin_angle%2==0) and ds or -ds
+local fake=(spin_angle%2==0) and -ds or ds
+pcall(aa.override_pitch,"Down")
+pcall(aa.override_yaw,spin_angle,"world")
+pcall(aa.override_yaw_offset,m_random(-45,45))
+pcall(aa.override_fake_pitch,"Up")
+pcall(aa.override_fake_pitch_angle,m_random(-20,20))
+pcall(aa.override_body_yaw,true)
+pcall(aa.override_desync,real,fake)
+pcall(aa.override_inverter,(spin_angle%2==0))
+pcall(aa.override_yaw_modifier,"Spin")
+if tick%2==0 then
+pcall(aa.override_fake_lag,true)
+pcall(aa.override_fake_lag_limit,14)
+end
+return true
+end
+
+local function apply_godmode(now,tick)
+if not C.godmode then return false end
+local pitch_rand=({-89,89,0,-45,45})[m_random(1,5)]
+pcall(aa.override_pitch,pitch_rand)
+local ds_mag=m_random(45,86)
+local inv_rand=m_random(1,2)==1
+pcall(aa.override_body_yaw,true)
+pcall(aa.override_inverter,inv_rand)
+pcall(aa.override_desync_limits,ds_mag,ds_mag)
+if tick%3==0 then
+pcall(aa.override_fake_lag,true)
+pcall(aa.override_fake_lag_limit,14)
+pcall(aa.force_teleport)
+pcall(aa.unchoke)
+end
+pcall(aa.override_yaw,m_random(-180,180),"camera")
+pcall(aa.override_yaw_offset,m_random(-180,180))
+pcall(aa.override_yaw_modifier,(m_random(1,2)==1) and "Spin" or "Random")
+return true
+end
+
+local ds_side=false
+local ds_timer=0
+local pitch_timer=0
+local pitch_flip=false
+local jit_random,jit_timer=0,0
+local skitter_val=0
+
+local function apply_aa(now,tick)
+if not C.aa_on then pcall(aa.reset) return end
+local lp=entity.get_local_player()
+if not lp then return end
+if apply_godmode(now,tick) then return end
+if apply_spin_exploit(now,tick) then return end
+if C.unhittable then
+local ds=86
+local rng_side=(m_random(1,100)>50)
+pcall(aa.override_pitch,"Down")
+pcall(aa.override_fake_pitch,"Up")
+pcall(aa.override_fake_pitch_angle,m_random(-20,20))
+pcall(aa.override_desync,rng_side and ds or -ds,rng_side and -ds or ds)
+pcall(aa.override_inverter,rng_side)
+pcall(aa.override_yaw_offset,m_random(-180,180))
+pcall(aa.override_yaw_modifier,(m_random(1,2)==1) and "Spin" or "Random")
+return
+end
+local ok_g,grounded=pcall(movement.is_grounded,lp)
+local ok_d,ducking=pcall(movement.is_ducking,lp)
+local ds=C.ds_amount
+if ok_g and not grounded and C.air_en then
+ds=C.air_ds
+elseif ok_d and ducking and C.cr_en then
+ds=C.cr_ds
+end
+if C.pitch_sel=="Down" then pcall(aa.override_pitch,-89)
+elseif C.pitch_sel=="Up" then pcall(aa.override_pitch,89)
+elseif C.pitch_sel=="Zero" then pcall(aa.override_pitch,0)
+elseif C.pitch_sel=="Alternate" then
+pitch_timer=pitch_timer+1
+if pitch_timer>4 then pitch_timer=0;pitch_flip=not pitch_flip end
+pcall(aa.override_pitch,pitch_flip and 89 or -89)
+elseif C.pitch_sel=="Random" and m_random(1,100)<=15 then
+pcall(aa.override_pitch,({-89,89,0})[m_random(1,3)])
+end
+local yaw=180
+if C.jit_mode~="Off" then
+jit_timer=jit_timer+1
+local range=C.jit_range
+if C.jit_mode=="Breaker" then
+if jit_timer%8==0 then jit_random=m_random(-range,range) end
+yaw=yaw+jit_random
+elseif C.jit_mode=="Skitter" then
+skitter_val=skitter_val+17
+yaw=yaw+m_sin(skitter_val)*range
+elseif C.jit_mode=="Sway" then
+yaw=yaw+m_sin(now*4)*range
+elseif C.jit_mode=="Random" and m_random(1,100)<=15 then
+jit_random=m_random(-range,range)
+yaw=yaw+jit_random
+end
+end
+pcall(aa.override_yaw,yaw,"world")
+if C.ds_on then
+ds_timer=ds_timer+1
+if ds_timer>=C.ds_switch then
+ds_timer=0
+ds_side=not ds_side
+end
+if C.manual_inv and C.manual_inv.get and C.manual_inv.get() then
+ds_side=not ds_side
+end
+pcall(aa.override_body_yaw,true)
+pcall(aa.override_inverter,ds_side)
+pcall(aa.override_desync_limits,ds,ds)
+else
+pcall(aa.override_body_yaw,false)
+end
+end
+
+local function apply_lag()
+if C.spin_exploit or C.godmode then return end
+if C.lag_on then
+pcall(aa.override_fake_lag,true)
+pcall(aa.override_fake_lag_limit,C.lag_max)
+else
+pcall(aa.override_fake_lag,false)
+end
+end
+
+events.on_tick(function(tick)
+local now=now_fn()
+apply_aa(now,tick)
+apply_def_aa(now)
+resolver_tick(now)
+apply_rage_shooting()
+apply_auto_stop()
+apply_wallbang()
+apply_lag()
+end)
+
+client.set_event_callback("aim_hit",function(e)
+if e and e.target then
+local st=get_state(tostring(e.target))
+if st then st.hits=st.hits+1;st.misses=0 end
+if C.chat_on and (e.health_remaining or 0)<=0 then
+local msgs=C.chat_msgs or "gpt win on top, ez"
+local list={}
+for m in msgs:gmatch("[^,]+") do
+table.insert(list,m:match("^%s*(.-)%s*$"))
+end
+if #list>0 then
+pcall(function()
+if chat and chat.say then chat.say(list[m_random(1,#list)]) end
+end)
+end
+end
+end
+end)
+
+client.set_event_callback("aim_miss",function(e)
+if e and e.target then
+local st=get_state(tostring(e.target))
+if st then
+st.misses=st.misses+1
+st.stage=(st.stage%#BRUTE)+1
+local missed=BRUTE[st.stage]
+st.scores[missed]=(st.scores[missed] or 0)-3
+end
+end
+end)
+
+client.set_event_callback("shutdown",function()
+pcall(aa.reset)
+pcall(plist.reset_all)
+pcall(render.clear)
+pcall(render3d.clear)
+pcall(chams.clear_overrides)
+pcall(clantag.reset)
+end)
+
+local clantag_last_frame=""
+
+local function apply_clantag()
+if not C.ct_on then
+pcall(clantag.reset)
+return
+end
+local text=C.ct_text or "gpt win user"
+local now=now_fn()
+local frame_idx=m_floor(now/0.15)%(#text+1)+1
+local frame=string.sub(text,1,frame_idx)
+if frame~=clantag_last_frame then
+pcall(function()
+clantag.set(frame,"static")
+end)
+clantag_last_frame=frame
+end
+end
+
+events.on_tick(function()
+apply_clantag()
+end)
+
+print("[gpt.win] v14.0 (Godmode) loaded.")
